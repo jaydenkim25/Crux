@@ -40,6 +40,20 @@ h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px;letter-spacing:-1px}
 .shortcuts{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
 .shortcut{border:1px solid var(--line);background:#0b1527;color:#dce8fa;border-radius:10px;padding:10px 14px;cursor:pointer}
 .shortcut:hover{background:#142a49}
+#results{display:none;height:100%;overflow:auto;padding:clamp(18px,4vw,38px);background:#070f1e}
+.results-inner{width:min(850px,100%);margin:0 auto}
+.results-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.results-head h2{font-size:22px;margin:0}
+.results-note{color:var(--muted);font-size:12px;margin:4px 0 18px}
+.result-card{display:block;text-decoration:none;color:var(--text);background:#0d192c;border:1px solid var(--line);border-radius:12px;padding:15px 17px;margin:10px 0;transition:.15s}
+.result-card:hover{background:#132747;border-color:#35639a}
+.result-card h3{margin:0 0 5px;color:#8dbdff;font-size:16px}
+.result-card .url{font-size:11px;color:#78a9e8;overflow-wrap:anywhere;margin-bottom:6px}
+.result-card p{margin:0;color:#c2cde0;line-height:1.55}
+.result-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.result-actions button{border:1px solid var(--line);background:#10213b;color:#eaf1ff;border-radius:8px;padding:9px 12px;cursor:pointer}
+.result-actions button:hover{background:#19365e}
+.empty-results{padding:22px;background:#0d192c;border:1px solid var(--line);border-radius:12px;color:var(--muted)}
 #frame{display:none;width:100%;height:100%;border:0;background:white}
 #notice{display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:24px;background:#050914;text-align:center}
 .noticebox{max-width:470px;background:#0c1729;border:1px solid var(--line);border-radius:16px;padding:26px}
@@ -77,45 +91,128 @@ h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px;letter-spacing:-1px}
     </div>
    </div>
   </section>
+  <section id="results" aria-live="polite"><div class="results-inner">
+   <div class="results-head"><div><h2 id="results-title">Search results</h2><div class="results-note" id="results-note">Quick answers and related topics from DuckDuckGo.</div></div></div>
+   <div class="result-actions"><button id="fullsearch">Search the full web on DuckDuckGo ↗</button><button id="backhome">New search</button></div>
+   <div id="result-list"><div class="empty-results">Searching…</div></div>
+  </div></section>
   <iframe id="frame" title="Web page" referrerpolicy="no-referrer"></iframe>
   <section id="notice"><div class="noticebox"><h2>This site may block embedding</h2><p>Crux keeps pages in this tab when the website allows it. Some sites block embedded viewing for security. You can open this page in a regular browser tab instead.</p><button id="external">Open website in new tab</button></div></section>
  </main>
  <footer class="status"><span id="status">Ready</span><span>Crux Browser · Simple mode</span></footer>
 </div>
 <script>
-const $=s=>document.querySelector(s), frame=$('#frame'), home=$('#home'), notice=$('#notice'), address=$('#address'), status=$('#status');
+const $=s=>document.querySelector(s), frame=$('#frame'), home=$('#home'), notice=$('#notice'),
+      resultsView=$('#results'), address=$('#address'), status=$('#status');
 let tabs=[{url:'',title:'New Tab',history:[],index:-1}], active=0;
+function isWebAddress(value){
+ const v=value.trim();
+ return /^https?:\/\//i.test(v) || (/^[\w-]+(\.[\w-]+)+(\/.*)?$/i.test(v) && !/\s/.test(v));
+}
 function normalize(value){
  let v=value.trim();if(!v)return '';
- // Search words with DuckDuckGo; treat domain-like text as a website address.
- if(/\s/.test(v)||(!v.includes('.')&&!v.startsWith('localhost')))
-   return 'https://html.duckduckgo.com/html/?q='+encodeURIComponent(v);
+ if(!isWebAddress(v))return 'crux-search:'+encodeURIComponent(v);
  if(!/^https?:\/\//i.test(v))v='https://'+v;
  return v;
 }
 function current(){return tabs[active]}
-function showHome(){frame.style.display='none';notice.style.display='none';home.style.display='flex';address.value='';status.textContent='Ready'}
-function navigate(raw,push=true){
- const url=normalize(raw);if(!url)return;
+function setView(view){
+ home.style.display=view==='home'?'flex':'none';
+ resultsView.style.display=view==='results'?'block':'none';
+ frame.style.display=view==='page'?'block':'none';
+ notice.style.display=view==='notice'?'flex':'none';
+}
+function showHome(){setView('home');address.value='';status.textContent='Ready'}
+function addHistory(url,push){
  const t=current();
  if(push){t.history=t.history.slice(0,t.index+1);t.history.push(url);t.index=t.history.length-1}
- t.url=url;address.value=url;renderTabs();
- home.style.display='none';notice.style.display='none';frame.style.display='block';
- status.textContent='Loading inside Crux…';
- frame.src=url;
+ t.url=url;
 }
-function showNotice(){frame.style.display='none';home.style.display='none';notice.style.display='flex';status.textContent='Embedding unavailable'}
-function renderTabs(){const root=$('#tabs');root.querySelectorAll('.tab').forEach((el,i)=>{if(i<tabs.length){el.querySelector('span').textContent=tabs[i].title;el.classList.toggle('active',i===active)}});while(root.querySelectorAll('.tab').length<tabs.length){const el=document.createElement('div');el.className='tab';el.innerHTML='<span>New Tab</span><span class="close" title="Close tab">×</span>';root.insertBefore(el,$('#addtab'))}while(root.querySelectorAll('.tab').length>tabs.length)root.querySelector('.tab:last-of-type').remove();root.querySelectorAll('.tab').forEach((el,i)=>{el.onclick=e=>{if(e.target.classList.contains('close')){closeTab(i);return}active=i;loadCurrent()}})}
-function loadCurrent(){const t=current();if(t.url){address.value=t.url;home.style.display='none';notice.style.display='none';frame.style.display='block';frame.src=t.url;status.textContent='Loading inside Crux…'}else showHome();renderTabs()}
+function navigate(raw,push=true){
+ const url=normalize(raw);if(!url)return;
+ addHistory(url,push);address.value=url;renderTabs();
+ if(url.startsWith('crux-search:')){renderSearch(decodeURIComponent(url.slice(12)));return}
+ loadPage(url);
+}
+function loadPage(url){
+ address.value=url;setView('page');status.textContent='Loading inside Crux…';frame.src=url;
+}
+function safeText(value){return String(value||'').replace(/\s+/g,' ').trim()}
+function addResult(container,title,url,description){
+ if(!title||!url)return;
+ const card=document.createElement('a');card.className='result-card';card.href=url;
+ const heading=document.createElement('h3');heading.textContent=title;
+ const link=document.createElement('div');link.className='url';link.textContent=url;
+ const summary=document.createElement('p');summary.textContent=description||'Open this result.';
+ card.append(heading,link,summary);
+ card.addEventListener('click',e=>{e.preventDefault();navigate(url)});
+ container.appendChild(card);
+}
+async function renderSearch(query){
+ setView('results');address.value=query;$('#results-title').textContent='Results for “'+query+'”';
+ $('#results-note').textContent='DuckDuckGo quick answers and related topics. These are not a complete list of web search results.';
+ const list=$('#result-list');list.replaceChildren();
+ const loading=document.createElement('div');loading.className='empty-results';loading.textContent='Searching DuckDuckGo…';list.appendChild(loading);
+ $('#fullsearch').onclick=()=>window.open('https://duckduckgo.com/?q='+encodeURIComponent(query),'_blank','noopener');
+ $('#backhome').onclick=showHome;
+ status.textContent='Searching DuckDuckGo…';
+ try{
+  const endpoint='https://api.duckduckgo.com/?q='+encodeURIComponent(query)+'&format=json&no_html=1&skip_disambig=1';
+  const response=await fetch(endpoint,{headers:{'Accept':'application/json'}});
+  if(!response.ok)throw new Error('Search service unavailable');
+  const data=await response.json();
+  list.replaceChildren();let count=0;
+  if(data.AbstractText&&data.AbstractURL){
+   addResult(list,data.Heading||query,data.AbstractURL,data.AbstractText);count++;
+  }
+  (data.Results||[]).forEach(item=>{addResult(list,item.Text,item.FirstURL,item.Text);count++});
+  function collect(items){
+   (items||[]).forEach(item=>{
+    if(item.Topics)collect(item.Topics);
+    else if(item.FirstURL&&item.Text){addResult(list,item.Text,item.FirstURL,item.Text);count++}
+   });
+  }
+  collect(data.RelatedTopics);
+  if(!count){
+   const empty=document.createElement('div');empty.className='empty-results';
+   empty.textContent='DuckDuckGo did not return quick-answer results for this search. You can still search the full web using the button above.';
+   list.appendChild(empty);
+  }
+  status.textContent='Search complete · '+count+' quick results';
+ }catch(err){
+  list.replaceChildren();
+  const empty=document.createElement('div');empty.className='empty-results';
+  empty.textContent='Crux could not retrieve DuckDuckGo quick results from this browser. You can still use “Search the full web on DuckDuckGo” above. Browser security or network settings may block the quick-answer API.';
+  list.appendChild(empty);
+  status.textContent='Quick search unavailable';
+ }
+}
+function showNotice(){setView('notice');status.textContent='This site blocks embedded viewing'}
+function renderTabs(){
+ const root=$('#tabs');
+ root.querySelectorAll('.tab').forEach((el,i)=>{if(i<tabs.length){el.querySelector('span').textContent=tabs[i].title;el.classList.toggle('active',i===active)}});
+ while(root.querySelectorAll('.tab').length<tabs.length){const el=document.createElement('div');el.className='tab';el.innerHTML='<span>New Tab</span><span class="close" title="Close tab">×</span>';root.insertBefore(el,$('#addtab'))}
+ while(root.querySelectorAll('.tab').length>tabs.length)root.querySelector('.tab:last-of-type').remove();
+ root.querySelectorAll('.tab').forEach((el,i)=>{el.onclick=e=>{if(e.target.classList.contains('close')){closeTab(i);return}active=i;loadCurrent()}});
+}
+function loadCurrent(){
+ const t=current();
+ if(t.url){address.value=t.url;if(t.url.startsWith('crux-search:'))renderSearch(decodeURIComponent(t.url.slice(12)));else loadPage(t.url)}
+ else showHome();
+ renderTabs();
+}
 function newTab(){tabs.push({url:'',title:'New Tab',history:[],index:-1});active=tabs.length-1;showHome();renderTabs()}
-function closeTab(i){if(tabs.length===1){tabs[0]={url:'',title:'New Tab',history:[],index:-1};active=0;showHome()}else{tabs.splice(i,1);if(active>=i)active=Math.max(0,active-1);loadCurrent()}}
+function closeTab(i){
+ if(tabs.length===1){tabs[0]={url:'',title:'New Tab',history:[],index:-1};active=0;showHome()}
+ else{tabs.splice(i,1);if(active>=i)active=Math.max(0,active-1);loadCurrent()}
+}
 $('#navform').onsubmit=e=>{e.preventDefault();navigate(address.value)};
 $('#homeform').onsubmit=e=>{e.preventDefault();navigate($('#homesearch').value)};
 $('#addtab').onclick=newTab;$('#homebtn').onclick=showHome;
 $('#back').onclick=()=>{const t=current();if(t.index>0){t.index--;t.url=t.history[t.index];loadCurrent()}};
 $('#forward').onclick=()=>{const t=current();if(t.index<t.history.length-1){t.index++;t.url=t.history[t.index];loadCurrent()}};
-$('#reload').onclick=()=>{if(current().url){frame.src=current().url;status.textContent='Reloading inside Crux…'}};
-$('#opennew').onclick=()=>{if(current().url){const opened=window.open(current().url,'_blank','noopener');status.textContent=opened?'Website opened in a new tab':'Pop-up blocked — allow pop-ups for Crux'}};
+$('#reload').onclick=()=>{const t=current();if(t.url){if(t.url.startsWith('crux-search:'))renderSearch(decodeURIComponent(t.url.slice(12)));else loadPage(t.url)}};
+$('#opennew').onclick=()=>{if(current().url){const url=current().url.startsWith('crux-search:')?'https://duckduckgo.com/?q='+encodeURIComponent(decodeURIComponent(current().url.slice(12))):current().url;window.open(url,'_blank','noopener')}};
 $('#external').onclick=()=>{if(current().url)window.open(current().url,'_blank','noopener')};
 document.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>navigate(b.dataset.url));
 frame.addEventListener('load',()=>{if(frame.src&&frame.src!=='about:blank')status.textContent='Page loaded (if blank, this site may block embedding)'});
