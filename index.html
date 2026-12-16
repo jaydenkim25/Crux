@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crux Browser</title>
+<style>
+:root{color-scheme:dark;--bg:#050914;--panel:#0b1426;--panel2:#101e38;--blue:#123c78;--blue2:#1c5db3;--line:#1b3153;--text:#f4f7ff;--muted:#9aabc5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;height:100vh;overflow:hidden}
+.browser{height:100vh;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% -25%,#102b52 0,transparent 55%),var(--bg)}
+.top{background:#070d1a;border-bottom:1px solid var(--line);padding:10px 14px 0}
+.brandrow{height:30px;display:flex;align-items:center;gap:9px;padding:0 4px 8px}
+.logo{width:19px;height:19px;border-radius:6px;background:linear-gradient(135deg,#2e7be0,#10264b);box-shadow:0 0 18px #1c5db355}
+.brand{font-weight:700;letter-spacing:.3px}
+.brand span{color:#72aefb}
+.tabs{display:flex;align-items:end;gap:6px;overflow-x:auto}
+.tab{background:#0c1729;border:1px solid var(--line);border-bottom:0;color:#bdcbe0;border-radius:9px 9px 0 0;padding:8px 13px;min-width:125px;max-width:220px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+.tab.active{background:#122440;color:white;border-color:#284a78}
+.tab .close{color:#91a4c0;font-size:17px;line-height:12px}
+.addtab{border:0;background:transparent;color:#b7c8e3;font-size:22px;padding:4px 10px;cursor:pointer}
+.toolbar{display:flex;align-items:center;gap:7px;padding:10px 0 12px}
+.navbtn,.action{border:1px solid var(--line);background:#0d192c;color:#eaf1ff;border-radius:8px;height:36px;min-width:36px;padding:0 10px;cursor:pointer;font-size:15px}
+.navbtn:hover,.action:hover{background:#172c4b;border-color:#315987}
+.addresswrap{height:38px;display:flex;align-items:center;gap:8px;flex:1;min-width:100px;background:#0d192c;border:1px solid #23416a;border-radius:9px;padding:0 12px}
+.addresswrap:focus-within{border-color:#4b91e8;box-shadow:0 0 0 2px #2d70c533}
+.lock{color:#78a9e8}
+#address{width:100%;background:transparent;border:0;outline:0;color:white;font:inherit;min-width:0}
+#address::placeholder{color:#8295b2}
+main{flex:1;min-height:0;position:relative;background:#050914}
+#home{height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 18px 60px}
+.hero{width:min(680px,100%);text-align:center}
+.heroicon{margin:0 auto 18px;width:64px;height:64px;border-radius:20px;background:linear-gradient(145deg,#1b5db1,#0a1a33);display:grid;place-items:center;font-size:28px;box-shadow:0 12px 40px #0d4e9c44}
+h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px;letter-spacing:-1px}
+.sub{color:var(--muted);margin:0 0 26px}
+.search{display:flex;gap:8px;background:#0d192c;border:1px solid #284a78;border-radius:13px;padding:7px;box-shadow:0 14px 45px #0006}
+.search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:white;padding:0 10px;font:inherit;font-size:15px}
+.search button{border:0;border-radius:9px;background:var(--blue2);color:white;padding:10px 18px;font-weight:650;cursor:pointer}
+.search button:hover{background:#2875d4}
+.shortcuts{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
+.shortcut{border:1px solid var(--line);background:#0b1527;color:#dce8fa;border-radius:10px;padding:10px 14px;cursor:pointer}
+.shortcut:hover{background:#142a49}
+#frame{display:none;width:100%;height:100%;border:0;background:white}
+#notice{display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:24px;background:#050914;text-align:center}
+.noticebox{max-width:470px;background:#0c1729;border:1px solid var(--line);border-radius:16px;padding:26px}
+.noticebox h2{margin:0 0 8px}.noticebox p{color:var(--muted);margin:0 0 18px}
+.noticebox button{border:0;background:var(--blue2);color:white;border-radius:8px;padding:10px 14px;cursor:pointer}
+.status{height:24px;padding:3px 14px;background:#070d1a;border-top:1px solid var(--line);color:#7286a5;font-size:11px;display:flex;justify-content:space-between}
+@media(max-width:600px){.top{padding-left:8px;padding-right:8px}.toolbar{gap:5px}.navbtn{min-width:32px;padding:0 7px}.action{display:none}.tab{min-width:105px;padding:7px 9px}.status{padding-inline:9px}}
+</style>
+</head>
+<body>
+<div class="browser">
+ <header class="top">
+  <div class="brandrow"><div class="logo"></div><div class="brand">CRUX <span>BROWSER</span></div></div>
+  <div class="tabs" id="tabs"><div class="tab active" data-tab="0"><span>New Tab</span><span class="close" title="Close tab">×</span></div><button class="addtab" id="addtab" title="New tab">+</button></div>
+  <div class="toolbar">
+   <button class="navbtn" id="back" title="Back">←</button>
+   <button class="navbtn" id="forward" title="Forward">→</button>
+   <button class="navbtn" id="reload" title="Reload">↻</button>
+   <button class="navbtn" id="homebtn" title="Home">⌂</button>
+   <form class="addresswrap" id="navform"><span class="lock">⌕</span><input id="address" autocomplete="off" spellcheck="false" placeholder="Search or enter a website address"></form>
+   <button class="action" id="opennew" title="Open current address in a new tab">↗</button>
+  </div>
+ </header>
+ <main>
+  <section id="home">
+   <div class="hero">
+    <div class="heroicon">✦</div>
+    <h1>Explore the web.</h1>
+    <p class="sub">A clean, simple place to search and open websites.</p>
+    <form class="search" id="homeform"><input id="homesearch" placeholder="Search the web or enter a URL" autocomplete="off"><button>Go</button></form>
+    <div class="shortcuts">
+     <button class="shortcut" data-url="https://www.google.com">Google</button>
+     <button class="shortcut" data-url="https://www.wikipedia.org">Wikipedia</button>
+     <button class="shortcut" data-url="https://www.youtube.com">YouTube</button>
+    </div>
+   </div>
+  </section>
+  <iframe id="frame" title="Web page" referrerpolicy="no-referrer"></iframe>
+  <section id="notice"><div class="noticebox"><h2>This site won't display here</h2><p>Some websites block being shown inside another page. You can still open the address in a regular browser tab.</p><button id="external">Open website in new tab</button></div></section>
+ </main>
+ <footer class="status"><span id="status">Ready</span><span>Crux Browser · Simple mode</span></footer>
+</div>
+<script>
+const $=s=>document.querySelector(s), frame=$('#frame'), home=$('#home'), notice=$('#notice'), address=$('#address'), status=$('#status');
+let tabs=[{url:'',title:'New Tab',history:[],index:-1}], active=0;
+function normalize(value){let v=value.trim();if(!v)return '';if(/\s/.test(v)||(!v.includes('.')&&!v.startsWith('localhost')))return 'https://www.google.com/search?q='+encodeURIComponent(v);if(!/^https?:\/\//i.test(v))v='https://'+v;return v}
+function current(){return tabs[active]}
+function showHome(){frame.style.display='none';notice.style.display='none';home.style.display='flex';address.value='';status.textContent='Ready'}
+function navigate(raw,push=true){
+ const url=normalize(raw);if(!url)return;
+ const t=current();
+ if(push){t.history=t.history.slice(0,t.index+1);t.history.push(url);t.index=t.history.length-1}
+ t.url=url;address.value=url;renderTabs();
+ status.textContent='Opening website in a new tab…';
+ // A standalone HTML page cannot embed every website: many sites block frames.
+ // Open the destination as a normal browser tab instead.
+ const opened=window.open(url,'_blank','noopener');
+ if(opened){status.textContent='Website opened in a new tab'}
+ else{status.textContent='Pop-up blocked — allow pop-ups for Crux and try again'}
+ home.style.display='flex';frame.style.display='none';notice.style.display='none';
+}
+function showNotice(){frame.style.display='none';home.style.display='none';notice.style.display='flex';status.textContent='Embedding unavailable'}
+function renderTabs(){const root=$('#tabs');root.querySelectorAll('.tab').forEach((el,i)=>{if(i<tabs.length){el.querySelector('span').textContent=tabs[i].title;el.classList.toggle('active',i===active)}});while(root.querySelectorAll('.tab').length<tabs.length){const el=document.createElement('div');el.className='tab';el.innerHTML='<span>New Tab</span><span class="close" title="Close tab">×</span>';root.insertBefore(el,$('#addtab'))}while(root.querySelectorAll('.tab').length>tabs.length)root.querySelector('.tab:last-of-type').remove();root.querySelectorAll('.tab').forEach((el,i)=>{el.onclick=e=>{if(e.target.classList.contains('close')){closeTab(i);return}active=i;loadCurrent()}})}
+function loadCurrent(){const t=current();if(t.url){address.value=t.url;home.style.display='flex';notice.style.display='none';frame.style.display='none';status.textContent='Selected tab: '+t.url}else showHome();renderTabs()}
+function newTab(){tabs.push({url:'',title:'New Tab',history:[],index:-1});active=tabs.length-1;showHome();renderTabs()}
+function closeTab(i){if(tabs.length===1){tabs[0]={url:'',title:'New Tab',history:[],index:-1};active=0;showHome()}else{tabs.splice(i,1);if(active>=i)active=Math.max(0,active-1);loadCurrent()}}
+$('#navform').onsubmit=e=>{e.preventDefault();navigate(address.value)};
+$('#homeform').onsubmit=e=>{e.preventDefault();navigate($('#homesearch').value)};
+$('#addtab').onclick=newTab;$('#homebtn').onclick=showHome;
+$('#back').onclick=()=>{const t=current();if(t.index>0){t.index--;t.url=t.history[t.index];loadCurrent()}};
+$('#forward').onclick=()=>{const t=current();if(t.index<t.history.length-1){t.index++;t.url=t.history[t.index];loadCurrent()}};
+$('#reload').onclick=()=>{if(current().url){const opened=window.open(current().url,'_blank','noopener');status.textContent=opened?'Website reopened in a new tab':'Pop-up blocked — allow pop-ups for Crux'}};
+$('#opennew').onclick=()=>{if(current().url){const opened=window.open(current().url,'_blank','noopener');status.textContent=opened?'Website opened in a new tab':'Pop-up blocked — allow pop-ups for Crux'}};
+$('#external').onclick=()=>{if(current().url)window.open(current().url,'_blank','noopener')};
+document.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>navigate(b.dataset.url));
+frame.addEventListener('load',()=>{if(frame.src&&frame.src!=='about:blank')status.textContent=current().url});
+frame.addEventListener('error',showNotice);
+renderTabs();
+</script>
+</body>
+</html>
