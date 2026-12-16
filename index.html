@@ -37,9 +37,6 @@ h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px;letter-spacing:-1px}
 .search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:white;padding:0 10px;font:inherit;font-size:15px}
 .search button{border:0;border-radius:9px;background:var(--blue2);color:white;padding:10px 18px;font-weight:650;cursor:pointer}
 .search button:hover{background:#2875d4}
-.shortcuts{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
-.shortcut{border:1px solid var(--line);background:#0b1527;color:#dce8fa;border-radius:10px;padding:10px 14px;cursor:pointer}
-.shortcut:hover{background:#142a49}
 #results{display:none;height:100%;overflow:auto;padding:clamp(18px,4vw,38px);background:#070f1e}
 .results-inner{width:min(850px,100%);margin:0 auto}
 .results-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
@@ -84,11 +81,6 @@ h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px;letter-spacing:-1px}
     <h1>Explore the web.</h1>
     <p class="sub">A clean, simple place to search and open websites.</p>
     <form class="search" id="homeform"><input id="homesearch" placeholder="Search the web or enter a URL" autocomplete="off"><button>Go</button></form>
-    <div class="shortcuts">
-     <button class="shortcut" data-url="https://www.google.com">Google</button>
-     <button class="shortcut" data-url="https://www.wikipedia.org">Wikipedia</button>
-     <button class="shortcut" data-url="https://www.youtube.com">YouTube</button>
-    </div>
    </div>
   </section>
   <section id="results" aria-live="polite"><div class="results-inner">
@@ -214,7 +206,6 @@ $('#forward').onclick=()=>{const t=current();if(t.index<t.history.length-1){t.in
 $('#reload').onclick=()=>{const t=current();if(t.url){if(t.url.startsWith('crux-search:'))renderSearch(decodeURIComponent(t.url.slice(12)));else loadPage(t.url)}};
 $('#opennew').onclick=()=>{if(current().url){const url=current().url.startsWith('crux-search:')?'https://duckduckgo.com/?q='+encodeURIComponent(decodeURIComponent(current().url.slice(12))):current().url;window.open(url,'_blank','noopener')}};
 $('#external').onclick=()=>{if(current().url)window.open(current().url,'_blank','noopener')};
-document.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>navigate(b.dataset.url));
 frame.addEventListener('load',()=>{if(frame.src&&frame.src!=='about:blank')status.textContent='Page loaded (if blank, this site may block embedding)'});
 frame.addEventListener('error',showNotice);
 renderTabs();
