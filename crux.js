@@ -56,19 +56,25 @@ function render(tab, updateAddress = false) {
   if (updateAddress || document.activeElement !== address) address.value = tab.url;
   $('#home').hidden = Boolean(tab.url);
   $('#notice').hidden = !tab.failed;
+  if (tab.failed) $('#notice p').textContent = tab.status;
   $('#settings').hidden = !tab.ready;
   $('#back').disabled = tab.index === 0;
   $('#forward').disabled = tab.index === tab.history.length - 1;
   $('#reload').disabled = $('#opennew').disabled = !tab.url;
-  $('#status').textContent = tab.status;
+  $('#status').textContent = tab.failed ? (tab.reconnect ? 'Offline' : 'Connection failed') : tab.status;
   $('#engine').textContent = tab.engine ? tab.engine + ' · trbos' : 'Via trbos';
 }
 
 function select(tab) {
   const previous = active;
   active = tab;
-  if (previous && previous !== tab) render(previous);
-  render(tab, true);
+  if (previous && previous !== tab) {
+    previous.draft = $('#homesearch').value;
+    render(previous);
+  }
+  if (previous !== tab) $('#homesearch').value = tab.draft || '';
+  if (tab.reconnect && navigator.onLine) connect(tab);
+  else render(tab, true);
   tab.button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
@@ -78,7 +84,8 @@ function disconnect(tab) {
   tab.request = null;
   tab.frame?.remove();
   tab.frame = null;
-  tab.ready = tab.failed = tab.pending = false;
+  tab.origin = '';
+  tab.ready = tab.failed = tab.pending = tab.reconnect = false;
   tab.engine = '';
 }
 
@@ -114,22 +121,44 @@ function send(tab, type, url) {
   tab.frame.contentWindow.postMessage({ type, url }, tab.origin);
 }
 
+function unavailable(tab) {
+  const started = Boolean(tab.origin);
+  const ready = tab.ready;
+  disconnect(tab);
+  tab.failed = true;
+  tab.reconnect = !navigator.onLine;
+  if (tab.reconnect) tab.status = 'Offline. Crux will retry when you reconnect.';
+  else if (ready) tab.status = 'The browser stopped responding. Try again.';
+  else if (started) tab.status = 'The browser did not start. Try again.';
+  else tab.status = 'Browser configuration unavailable. Try again.';
+  render(tab);
+}
+
+function watchNavigation(tab) {
+  clearTimeout(tab.timer);
+  // Give the engine time to show its own 30-second page error first.
+  tab.timer = setTimeout(() => unavailable(tab), 45000);
+  tab.status = 'Loading…';
+}
+
 async function connect(tab) {
   disconnect(tab);
-  tab.status = 'Connecting…';
+  tab.status = 'Finding browser…';
   render(tab, true);
   const request = tab.request = new AbortController();
   function fail() {
-    if (tab.request !== request) return;
-    disconnect(tab);
-    tab.failed = true;
-    tab.status = 'Connection failed';
-    render(tab);
+    if (tab.request === request) unavailable(tab);
   }
-  tab.timer = setTimeout(fail, 30000);
+  if (!navigator.onLine) return fail();
+  window.addEventListener('offline', fail, { signal: request.signal });
+  tab.timer = setTimeout(fail, 8000);
   try {
     const origin = await browserOrigin(request.signal);
     if (tab.request !== request) return;
+    clearTimeout(tab.timer);
+    tab.timer = setTimeout(fail, 30000);
+    tab.status = 'Starting browser…';
+    render(tab);
     tab.origin = origin;
     const frame = tab.frame = document.createElement('iframe');
     frame.className = 'runtime';
@@ -148,7 +177,8 @@ async function connect(tab) {
 
 function push(tab, url) {
   if (tab.history[tab.index] === url) return;
-  tab.history.splice(tab.index + 1, Infinity, url);
+  tab.history.length = tab.index + 1;
+  tab.history.push(url);
   tab.index++;
 }
 
@@ -160,7 +190,7 @@ function load(tab) {
     $('#homesearch').value = '';
   } else if (tab.ready) {
     tab.pending = true;
-    tab.status = 'Loading…';
+    watchNavigation(tab);
     send(tab, 'crux:navigate', tab.url);
   } else if (!tab.request) {
     return connect(tab);
@@ -168,23 +198,41 @@ function load(tab) {
   render(tab, true);
 }
 
+// Retry a failed connection once on a network transition. Leave connected
+// tabs alone so the runtime can recover without losing their state.
+window.addEventListener('online', () => {
+  if (active?.failed) connect(active);
+});
+
 window.addEventListener('message', event => {
   const tab = tabs.find(t => t.frame && t.frame.contentWindow === event.source);
   if (!tab || tab.origin !== event.origin) return;
   const data = event.data;
   if (data?.type === 'browser:ready') {
+    // Retry inside the runtime can replace its document in the same frame.
+    if (tab.ready) {
+      tab.ready = false;
+      tab.status = 'Restarting browser…';
+      clearTimeout(tab.timer);
+      tab.timer = setTimeout(() => unavailable(tab), 30000);
+      render(tab);
+    }
     send(tab, 'crux:connect');
-  } else if (data?.type === 'crux:ready') {
+  } else if (data?.type === 'crux:ready' && !tab.ready) {
     clearTimeout(tab.timer);
+    tab.request?.abort();
+    tab.request = null;
     tab.ready = true;
     // The runtime's own Retry can restore a destination during startup.
-    if (!webURL(data.url)) return load(tab);
+    if (webURL(data.url) !== tab.url) return load(tab);
+    watchNavigation(tab);
     render(tab);
   } else if (tab.ready && data?.type === 'crux:state') {
     const url = webURL(data.url);
     if (!url) return;
     tab.engine = data.engine === 'uv' ? 'Ultraviolet' : 'Scramjet';
     if (data.state === 'ready') {
+      clearTimeout(tab.timer);
       // A redirect replaces the requested address. Following a link adds a page.
       if (tab.pending) tab.history[tab.index] = url;
       else push(tab, url);
@@ -192,10 +240,11 @@ window.addEventListener('message', event => {
       tab.pending = false;
       tab.status = 'Page loaded';
     } else if (data.state === 'error') {
+      clearTimeout(tab.timer);
       tab.pending = false;
       tab.status = 'Page unavailable';
-    } else {
-      tab.status = 'Loading…';
+    } else if (data.state === 'loading') {
+      watchNavigation(tab);
     }
     render(tab);
   }
@@ -210,6 +259,7 @@ function submit(event, input) {
     return;
   }
   input.blur();
+  $('#homesearch').value = '';
   push(active, url);
   load(active);
 }
@@ -221,7 +271,12 @@ $('#homebtn').onclick = () => { push(active, ''); load(active); };
 $('#back').onclick = () => { active.index--; load(active); };
 $('#forward').onclick = () => { active.index++; load(active); };
 $('#settings').onclick = () => send(active, 'crux:settings');
-$('#reload').onclick = () => active.ready ? send(active, 'crux:reload') : connect(active);
+$('#reload').onclick = () => {
+  if (!active.ready) return connect(active);
+  watchNavigation(active);
+  render(active);
+  send(active, 'crux:reload');
+};
 $('#retry').onclick = () => connect(active);
 $('#launcher').onclick = () => window.open(
   'https://trbos.github.io/#/browser?url=' + encodeURIComponent(active.url), '_blank', 'noopener,noreferrer'
