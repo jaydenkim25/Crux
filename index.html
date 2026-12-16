@@ -78,14 +78,21 @@ h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px;letter-spacing:-1px}
    </div>
   </section>
   <iframe id="frame" title="Web page" referrerpolicy="no-referrer"></iframe>
-  <section id="notice"><div class="noticebox"><h2>This site won't display here</h2><p>Some websites block being shown inside another page. You can still open the address in a regular browser tab.</p><button id="external">Open website in new tab</button></div></section>
+  <section id="notice"><div class="noticebox"><h2>This site may block embedding</h2><p>Crux keeps pages in this tab when the website allows it. Some sites block embedded viewing for security. You can open this page in a regular browser tab instead.</p><button id="external">Open website in new tab</button></div></section>
  </main>
  <footer class="status"><span id="status">Ready</span><span>Crux Browser · Simple mode</span></footer>
 </div>
 <script>
 const $=s=>document.querySelector(s), frame=$('#frame'), home=$('#home'), notice=$('#notice'), address=$('#address'), status=$('#status');
 let tabs=[{url:'',title:'New Tab',history:[],index:-1}], active=0;
-function normalize(value){let v=value.trim();if(!v)return '';if(/\s/.test(v)||(!v.includes('.')&&!v.startsWith('localhost')))return 'https://www.google.com/search?q='+encodeURIComponent(v);if(!/^https?:\/\//i.test(v))v='https://'+v;return v}
+function normalize(value){
+ let v=value.trim();if(!v)return '';
+ // Search words with DuckDuckGo; treat domain-like text as a website address.
+ if(/\s/.test(v)||(!v.includes('.')&&!v.startsWith('localhost')))
+   return 'https://html.duckduckgo.com/html/?q='+encodeURIComponent(v);
+ if(!/^https?:\/\//i.test(v))v='https://'+v;
+ return v;
+}
 function current(){return tabs[active]}
 function showHome(){frame.style.display='none';notice.style.display='none';home.style.display='flex';address.value='';status.textContent='Ready'}
 function navigate(raw,push=true){
@@ -93,17 +100,13 @@ function navigate(raw,push=true){
  const t=current();
  if(push){t.history=t.history.slice(0,t.index+1);t.history.push(url);t.index=t.history.length-1}
  t.url=url;address.value=url;renderTabs();
- status.textContent='Opening website in a new tab…';
- // A standalone HTML page cannot embed every website: many sites block frames.
- // Open the destination as a normal browser tab instead.
- const opened=window.open(url,'_blank','noopener');
- if(opened){status.textContent='Website opened in a new tab'}
- else{status.textContent='Pop-up blocked — allow pop-ups for Crux and try again'}
- home.style.display='flex';frame.style.display='none';notice.style.display='none';
+ home.style.display='none';notice.style.display='none';frame.style.display='block';
+ status.textContent='Loading inside Crux…';
+ frame.src=url;
 }
 function showNotice(){frame.style.display='none';home.style.display='none';notice.style.display='flex';status.textContent='Embedding unavailable'}
 function renderTabs(){const root=$('#tabs');root.querySelectorAll('.tab').forEach((el,i)=>{if(i<tabs.length){el.querySelector('span').textContent=tabs[i].title;el.classList.toggle('active',i===active)}});while(root.querySelectorAll('.tab').length<tabs.length){const el=document.createElement('div');el.className='tab';el.innerHTML='<span>New Tab</span><span class="close" title="Close tab">×</span>';root.insertBefore(el,$('#addtab'))}while(root.querySelectorAll('.tab').length>tabs.length)root.querySelector('.tab:last-of-type').remove();root.querySelectorAll('.tab').forEach((el,i)=>{el.onclick=e=>{if(e.target.classList.contains('close')){closeTab(i);return}active=i;loadCurrent()}})}
-function loadCurrent(){const t=current();if(t.url){address.value=t.url;home.style.display='flex';notice.style.display='none';frame.style.display='none';status.textContent='Selected tab: '+t.url}else showHome();renderTabs()}
+function loadCurrent(){const t=current();if(t.url){address.value=t.url;home.style.display='none';notice.style.display='none';frame.style.display='block';frame.src=t.url;status.textContent='Loading inside Crux…'}else showHome();renderTabs()}
 function newTab(){tabs.push({url:'',title:'New Tab',history:[],index:-1});active=tabs.length-1;showHome();renderTabs()}
 function closeTab(i){if(tabs.length===1){tabs[0]={url:'',title:'New Tab',history:[],index:-1};active=0;showHome()}else{tabs.splice(i,1);if(active>=i)active=Math.max(0,active-1);loadCurrent()}}
 $('#navform').onsubmit=e=>{e.preventDefault();navigate(address.value)};
@@ -111,11 +114,11 @@ $('#homeform').onsubmit=e=>{e.preventDefault();navigate($('#homesearch').value)}
 $('#addtab').onclick=newTab;$('#homebtn').onclick=showHome;
 $('#back').onclick=()=>{const t=current();if(t.index>0){t.index--;t.url=t.history[t.index];loadCurrent()}};
 $('#forward').onclick=()=>{const t=current();if(t.index<t.history.length-1){t.index++;t.url=t.history[t.index];loadCurrent()}};
-$('#reload').onclick=()=>{if(current().url){const opened=window.open(current().url,'_blank','noopener');status.textContent=opened?'Website reopened in a new tab':'Pop-up blocked — allow pop-ups for Crux'}};
+$('#reload').onclick=()=>{if(current().url){frame.src=current().url;status.textContent='Reloading inside Crux…'}};
 $('#opennew').onclick=()=>{if(current().url){const opened=window.open(current().url,'_blank','noopener');status.textContent=opened?'Website opened in a new tab':'Pop-up blocked — allow pop-ups for Crux'}};
 $('#external').onclick=()=>{if(current().url)window.open(current().url,'_blank','noopener')};
 document.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>navigate(b.dataset.url));
-frame.addEventListener('load',()=>{if(frame.src&&frame.src!=='about:blank')status.textContent=current().url});
+frame.addEventListener('load',()=>{if(frame.src&&frame.src!=='about:blank')status.textContent='Page loaded (if blank, this site may block embedding)'});
 frame.addEventListener('error',showNotice);
 renderTabs();
 </script>
