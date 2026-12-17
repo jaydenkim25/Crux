@@ -45,9 +45,9 @@ function destination(raw) {
 }
 
 function render(tab, updateAddress = false) {
-  const host = tab.url ? new URL(tab.url).hostname : 'New tab';
-  tab.label.textContent = host;
-  tab.label.title = tab.url || host;
+  const label = 'Tab ' + (tabs.indexOf(tab) + 1);
+  tab.label.textContent = label;
+  tab.label.title = tab.url || label;
   tab.button.classList.toggle('active', tab === active);
   tab.label.setAttribute('aria-pressed', String(tab === active));
   if (tab.frame) tab.frame.hidden = tab !== active || !tab.ready;
@@ -94,6 +94,7 @@ function closeTab(tab) {
   disconnect(tab);
   tab.button.remove();
   tabs.splice(index, 1);
+  tabs.slice(index).forEach(remaining => render(remaining));
   if (tab !== active) return;
   active = null;
   if (tabs.length) select(tabs[index] || tabs[index - 1]);
